@@ -1,190 +1,287 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
     Badge,
     Box,
     Button,
     Flex,
-    Heading,
     HStack,
+    Input,
     Stack,
+    Table,
     Text,
 } from '@chakra-ui/react'
-import { keyframes } from '@emotion/react'
-import { LuPlus, LuShieldCheck } from 'react-icons/lu'
-import { Navigate } from 'react-router-dom'
-import UserFormDialog from '@/components/dialogs/UserFormDialog'
-import UserTable from '@/components/Users/UserTable'
-import { useUsers } from '@/hooks/useUsers'
-import type { UserFormValues } from '@/types/user'
-import { getAuthSession } from '@/utils/supabaseRest'
+import { LuCheck, LuCopy, LuPencil, LuSearch, LuTrash2, LuX } from 'react-icons/lu'
+import type { AppUser } from '@/types/user'
 
-const sageGlow = keyframes`
-  0%, 100% {
-    box-shadow: 0 10px 26px -10px rgba(61, 107, 89, 0.16), 0 0 0 1px rgba(226, 224, 216, 0.9);
-  }
-  50% {
-    box-shadow: 0 14px 32px -8px rgba(44, 80, 66, 0.24), 0 0 0 1.5px rgba(61, 107, 89, 0.45);
-  }
-`
+type RoleFilter = 'all' | 'admin' | 'staff'
 
-const validateUser = (values: UserFormValues): string | null => {
-    if (!values.full_name.trim()) return 'Full name is required.'
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) return 'Enter a valid email address.'
-    return null
+interface UserTableProps {
+    users: AppUser[]
+    onEdit?: (user: AppUser) => void
+    onDelete?: (id: string) => void
 }
 
-async function resolveIsAdmin(): Promise<boolean> {
-    const session = getAuthSession()
-    const email = session?.user?.email
-    if (!email) return false
+export default function UserTable({ users, onEdit, onDelete }: UserTableProps) {
+    const [search, setSearch] = useState('')
+    const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
+    const [copiedId, setCopiedId] = useState<string | null>(null)
+    const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
 
-    const baseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '')
-    const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
-    if (!baseUrl || !anonKey) return false
-
-    try {
-        const token = session?.access_token && !session.access_token.startsWith('local_token_')
-            ? session.access_token
-            : anonKey
-        const res = await fetch(
-            `${baseUrl}/rest/v1/ems-users?email=eq.${encodeURIComponent(email)}&select=is_admin`,
-            {
-                headers: {
-                    apikey: anonKey,
-                    Authorization: `Bearer ${token}`,
-                },
-            }
-        )
-        if (!res.ok) return false
-        const rows = (await res.json()) as Array<{ is_admin?: boolean }>
-        return Boolean(rows[0]?.is_admin)
-    } catch {
-        return false
-    }
-}
-
-export default function Users() {
-    const { users, addUser } = useUsers()
-    const [dialogOpen, setDialogOpen] = useState(false)
-    const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
-
-    useEffect(() => {
-        let active = true
-        resolveIsAdmin().then((admin) => {
-            if (active) setIsAdmin(admin)
-        })
-        return () => {
-            active = false
+    const counts = useMemo(() => {
+        const admins = users.filter((u) => u.is_admin).length
+        return {
+            all: users.length,
+            admin: admins,
+            staff: users.length - admins,
         }
-    }, [])
+    }, [users])
 
-    if (isAdmin === false) {
-        return <Navigate to='/dashboard' replace />
-    }
-
-    const handleAddUser = async (values: UserFormValues) => {
-        if (!isAdmin) return
-        const error = validateUser(values)
-        if (error) throw new Error(error)
-
-        await addUser({
-            ...values,
-            full_name: values.full_name.trim(),
-            email: values.email.trim(),
+    const filteredUsers = useMemo(() => {
+        const q = search.trim().toLowerCase()
+        return users.filter((user) => {
+            if (roleFilter === 'admin' && !user.is_admin) return false
+            if (roleFilter === 'staff' && user.is_admin) return false
+            if (!q) return true
+            return (
+                user.full_name.toLowerCase().includes(q) ||
+                user.email.toLowerCase().includes(q) ||
+                user.id.toLowerCase().includes(q)
+            )
         })
+    }, [users, search, roleFilter])
+
+    const handleCopyEmail = async (user: AppUser) => {
+        try {
+            await navigator.clipboard.writeText(user.email)
+            setCopiedId(user.id)
+            window.setTimeout(() => {
+                setCopiedId((prev) => (prev === user.id ? null : prev))
+            }, 1500)
+        } catch {
+            setCopiedId(null)
+        }
     }
+
+    const handleConfirmDelete = (id: string) => {
+        if (!onDelete) return
+        onDelete(id)
+        setConfirmDeleteId(null)
+    }
+
+    const filterOptions: { key: RoleFilter; label: string; count: number }[] = [
+        { key: 'all', label: 'All', count: counts.all },
+        { key: 'admin', label: 'Admins', count: counts.admin },
+        { key: 'staff', label: 'Staff', count: counts.staff },
+    ]
 
     return (
-        <Stack w='100%' gap='1.25rem'>
+        <Stack gap={4} w='100%'>
             <Flex
-                direction={{ base: 'column', sm: 'row' }}
+                direction={{ base: 'column', md: 'row' }}
                 justify='space-between'
-                align={{ base: 'flex-start', sm: 'center' }}
-                gap='0.75rem'
-                bg='#ffffff'
-                p={{ base: 4, md: 5 }}
-                borderRadius='2xl'
-                border='1px solid #E2E0D8'
-                animation={`${sageGlow} 4s ease-in-out infinite`}
+                align={{ base: 'stretch', md: 'center' }}
+                gap={3}
             >
-                <Stack gap={1}>
-                    <HStack gap={2}>
-                        <Heading
-                            fontFamily="'Plus Jakarta Sans', sans-serif"
-                            fontSize={{ base: '1.25rem', md: '1.5rem' }}
-                            fontWeight='800'
-                            color='#24302A'
+                <HStack
+                    flex='1'
+                    maxW={{ base: '100%', md: '340px' }}
+                    bg='#F9F8F4'
+                    border='1px solid #E2E0D8'
+                    borderRadius='xl'
+                    px={3}
+                    gap={2}
+                    _focusWithin={{ borderColor: '#3D6B59', bg: '#ffffff' }}
+                >
+                    <LuSearch color='#5C6B63' />
+                    <Input
+                        size='sm'
+                        variant='subtle'
+                        bg='transparent'
+                        px={0}
+                        placeholder='Search name, email, or ID...'
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        color='#24302A'
+                    />
+                    {search && (
+                        <Button
+                            size='2xs'
+                            variant='ghost'
+                            color='#5C6B63'
+                            onClick={() => setSearch('')}
+                            minW='auto'
+                            px={1}
                         >
-                            Access & System Users
-                        </Heading>
-                        <Badge
-                            bg='#EAF1ED'
-                            color='#2C5042'
-                            borderRadius='full'
-                            px={2.5}
-                            fontWeight='700'
-                        >
-                            {users.length} {users.length === 1 ? 'account' : 'accounts'}
-                        </Badge>
-                    </HStack>
-                    <HStack gap={1.5} color='#5C6B63' fontSize='0.8rem'>
-                        <LuShieldCheck />
-                        <Text>
-                            {isAdmin === null
-                                ? 'Verifying administrator permissions...'
-                                : 'Admin access active: provision and review system accounts.'}
-                        </Text>
-                    </HStack>
-                </Stack>
+                            <LuX />
+                        </Button>
+                    )}
+                </HStack>
 
-                {isAdmin && (
-                    <Button
-                        size={{ base: 'xs', md: 'sm' }}
-                        bg='#3D6B59'
-                        color='#ffffff'
-                        borderRadius='xl'
-                        _hover={{ bg: '#2C5042' }}
-                        onClick={() => setDialogOpen(true)}
-                    >
-                        <LuPlus /> Add User
-                    </Button>
-                )}
+                <HStack gap={2} wrap='wrap'>
+                    {filterOptions.map((option) => {
+                        const active = roleFilter === option.key
+                        return (
+                            <Button
+                                key={option.key}
+                                size='xs'
+                                borderRadius='full'
+                                px={3}
+                                bg={active ? '#3D6B59' : '#F9F8F4'}
+                                color={active ? '#ffffff' : '#24302A'}
+                                border='1px solid'
+                                borderColor={active ? '#3D6B59' : '#E2E0D8'}
+                                _hover={{
+                                    bg: active ? '#2C5042' : '#EAF1ED',
+                                }}
+                                onClick={() => setRoleFilter(option.key)}
+                            >
+                                {option.label} ({option.count})
+                            </Button>
+                        )
+                    })}
+                </HStack>
             </Flex>
 
-            <Box
-                bg='#ffffff'
-                p={{ base: 3, md: 5 }}
-                borderRadius='2xl'
-                border='1px solid #E2E0D8'
-                animation={`${sageGlow} 4.5s ease-in-out infinite`}
-                css={{
-                    '& thead, & thead tr, & th': {
-                        backgroundColor: '#F2F5F3 !important',
-                        color: '#24302A !important',
-                        borderColor: '#E2E0D8 !important',
-                    },
-                    '& tbody tr': {
-                        backgroundColor: '#ffffff !important',
-                    },
-                    '& tbody tr:hover': {
-                        backgroundColor: '#F9F8F4 !important',
-                    },
-                    '& tbody td': {
-                        color: '#24302A !important',
-                        borderColor: '#ECEAE2 !important',
-                    },
-                }}
-            >
-                <UserTable users={users} />
-            </Box>
-
-            {dialogOpen && isAdmin && (
-                <UserFormDialog
-                    open={dialogOpen}
-                    user={null}
-                    onClose={() => setDialogOpen(false)}
-                    onSubmit={handleAddUser}
-                />
+            {filteredUsers.length === 0 ? (
+                <Box
+                    py={10}
+                    px={4}
+                    textAlign='center'
+                    borderWidth='1px'
+                    borderStyle='dashed'
+                    borderColor='#E2E0D8'
+                    borderRadius='xl'
+                    bg='#F9F8F4'
+                >
+                    <Text color='#24302A' fontWeight='600' fontSize='0.95rem'>
+                        No matching system users found.
+                    </Text>
+                    <Text color='#5C6B63' fontSize='0.8rem' mt={1}>
+                        Try clearing your search or switching the role filter.
+                    </Text>
+                </Box>
+            ) : (
+                <Table.ScrollArea borderWidth='1px' borderColor='#E2E0D8' borderRadius='xl'>
+                    <Table.Root size='sm' variant='line'>
+                        <Table.Header>
+                            <Table.Row>
+                                <Table.ColumnHeader>Full Name</Table.ColumnHeader>
+                                <Table.ColumnHeader>Email</Table.ColumnHeader>
+                                <Table.ColumnHeader>Account ID</Table.ColumnHeader>
+                                <Table.ColumnHeader>Role</Table.ColumnHeader>
+                                {(onEdit || onDelete) && (
+                                    <Table.ColumnHeader textAlign='right'>Actions</Table.ColumnHeader>
+                                )}
+                            </Table.Row>
+                        </Table.Header>
+                        <Table.Body>
+                            {filteredUsers.map((user) => {
+                                const isConfirming = confirmDeleteId === user.id
+                                const isCopied = copiedId === user.id
+                                return (
+                                    <Table.Row key={user.id}>
+                                        <Table.Cell fontWeight='600' whiteSpace='nowrap'>
+                                            {user.full_name}
+                                        </Table.Cell>
+                                        <Table.Cell whiteSpace='nowrap'>
+                                            <HStack gap={2}>
+                                                <Text fontSize='0.85rem'>{user.email}</Text>
+                                                <Button
+                                                    size='2xs'
+                                                    variant='ghost'
+                                                    color={isCopied ? '#2C5042' : '#5C6B63'}
+                                                    _hover={{ bg: '#EAF1ED', color: '#2C5042' }}
+                                                    onClick={() => handleCopyEmail(user)}
+                                                    minW='auto'
+                                                    px={1.5}
+                                                    title='Copy email'
+                                                >
+                                                    {isCopied ? <LuCheck /> : <LuCopy />}
+                                                </Button>
+                                            </HStack>
+                                        </Table.Cell>
+                                        <Table.Cell>
+                                            <Text
+                                                fontFamily='monospace'
+                                                fontSize='0.75rem'
+                                                color='#5C6B63'
+                                            >
+                                                {user.id.slice(0, 8)}...
+                                            </Text>
+                                        </Table.Cell>
+                                        <Table.Cell>
+                                            <Badge
+                                                bg={user.is_admin ? '#EAF1ED' : '#F4DCE2'}
+                                                color={user.is_admin ? '#2C5042' : '#5C2B3B'}
+                                                borderRadius='full'
+                                                px={2.5}
+                                                fontWeight='700'
+                                            >
+                                                {user.is_admin ? 'Admin' : 'Staff'}
+                                            </Badge>
+                                        </Table.Cell>
+                                        {(onEdit || onDelete) && (
+                                            <Table.Cell textAlign='right' whiteSpace='nowrap'>
+                                                <HStack justify='flex-end' gap={2}>
+                                                    {isConfirming ? (
+                                                        <>
+                                                            <Button
+                                                                size='xs'
+                                                                bg='#C53030'
+                                                                color='#ffffff'
+                                                                _hover={{ bg: '#9B2C2C' }}
+                                                                onClick={() => handleConfirmDelete(user.id)}
+                                                            >
+                                                                Confirm
+                                                            </Button>
+                                                            <Button
+                                                                size='xs'
+                                                                variant='outline'
+                                                                borderColor='#E2E0D8'
+                                                                color='#5C6B63'
+                                                                _hover={{ bg: '#F9F8F4' }}
+                                                                onClick={() => setConfirmDeleteId(null)}
+                                                            >
+                                                                Cancel
+                                                            </Button>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            {onEdit && (
+                                                                <Button
+                                                                    size='xs'
+                                                                    variant='outline'
+                                                                    borderColor='#3D6B59'
+                                                                    color='#3D6B59'
+                                                                    _hover={{ bg: '#EAF1ED' }}
+                                                                    onClick={() => onEdit(user)}
+                                                                >
+                                                                    <LuPencil /> Edit
+                                                                </Button>
+                                                            )}
+                                                            {onDelete && (
+                                                                <Button
+                                                                    size='xs'
+                                                                    variant='outline'
+                                                                    borderColor='#C53030'
+                                                                    color='#C53030'
+                                                                    _hover={{ bg: '#FFF5F5' }}
+                                                                    onClick={() => setConfirmDeleteId(user.id)}
+                                                                >
+                                                                    <LuTrash2 /> Delete
+                                                                </Button>
+                                                            )}
+                                                        </>
+                                                    )}
+                                                </HStack>
+                                            </Table.Cell>
+                                        )}
+                                    </Table.Row>
+                                )
+                            })}
+                        </Table.Body>
+                    </Table.Root>
+                </Table.ScrollArea>
             )}
         </Stack>
     )

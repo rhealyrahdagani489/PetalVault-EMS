@@ -1,12 +1,13 @@
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '')
 const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
-const AUTH_STORAGE_KEY = 'svs_auth_session'
-const LOCAL_USERS_KEY = 'svs_local_auth_users'
-const LOCAL_DB_PREFIX = 'svs_local_table_'
+const AUTH_STORAGE_KEY = 'pv_auth_session'
+const LOCAL_USERS_KEY = 'pv_local_auth_users'
+const LOCAL_DB_PREFIX = 'pv_local_table_'
 
 export interface SupabaseResult<T> {
     ok: boolean
     data: T | null
+    error?: string
 }
 
 export interface AuthSession {
@@ -30,16 +31,16 @@ interface LocalAuthUser {
 const DEFAULT_USERS: LocalAuthUser[] = [
     {
         id: '9ac19c1c-a88f-4960-8fc5-2e99ff9cafcf',
-        email: 'admin@rosevault.com',
+        email: 'admin@petalvault.app',
         password: '',
-        full_name: 'RoseVault Admin',
+        full_name: 'PetalVault Admin',
         is_admin: true,
     },
     {
         id: '7b249e3d-b91a-4821-9fd4-3c88ee1daf10',
-        email: 'staff@rosevault.com',
+        email: 'staff@petalvault.app',
         password: '',
-        full_name: 'RoseVault Staff',
+        full_name: 'PetalVault Staff',
         is_admin: false,
     },
 ]
@@ -58,19 +59,23 @@ function buildHeaders(extra?: Record<string, string>): Record<string, string> {
     return headers
 }
 
+function normalizePath(path: string): string {
+    return path.replace(/^\/+/, '').replace(/^rest\/v1\//, '').replace(/^v1\//, '')
+}
+
 function defaultTableRows<T>(table: string): T[] {
     if (table === 'ems-users') {
         return [
             {
                 id: '9ac19c1c-a88f-4960-8fc5-2e99ff9cafcf',
-                full_name: 'RoseVault Admin',
-                email: 'admin@rosevault.com',
+                full_name: 'PetalVault Admin',
+                email: 'admin@petalvault.app',
                 is_admin: true,
             } as unknown as T,
             {
                 id: '7b249e3d-b91a-4821-9fd4-3c88ee1daf10',
-                full_name: 'RoseVault Staff',
-                email: 'staff@rosevault.com',
+                full_name: 'PetalVault Staff',
+                email: 'staff@petalvault.app',
                 is_admin: false,
             } as unknown as T,
         ]
@@ -173,7 +178,7 @@ export async function signInWithEmail(
         })
         const json = await res.json()
         if (!res.ok) {
-            return signInLocal(cleanEmail, password)
+            return { ok: false, error: json?.error_description || json?.msg || 'Invalid email or password.' }
         }
         const session: AuthSession = {
             access_token: json.access_token,
@@ -303,7 +308,7 @@ export async function signOutUser(): Promise<void> {
 }
 
 function handleLocalRest<T>(path: string, init?: RequestInit): SupabaseResult<T> {
-    const [rawTable, rawQuery = ''] = path.split('?')
+    const [rawTable, rawQuery = ''] = normalizePath(path).split('?')
     const table = decodeURIComponent(rawTable)
     const method = (init?.method || 'GET').toUpperCase()
     const rows = readLocalTable<Record<string, unknown>>(table)
@@ -358,13 +363,11 @@ function handleLocalRest<T>(path: string, init?: RequestInit): SupabaseResult<T>
 }
 
 export async function supabaseRest<T>(path: string, init?: RequestInit): Promise<SupabaseResult<T>> {
+    const cleanPath = normalizePath(path)
     const session = getAuthSession()
-    if (session?.access_token?.startsWith('local_token_')) {
-        return handleLocalRest<T>(path, init)
-    }
 
-    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-        return handleLocalRest<T>(path, init)
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY || session?.access_token?.startsWith('local_token_')) {
+        return handleLocalRest<T>(cleanPath, init)
     }
 
     const extraHeaders: Record<string, string> = {
@@ -375,15 +378,22 @@ export async function supabaseRest<T>(path: string, init?: RequestInit): Promise
     }
 
     try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/${cleanPath}`, {
             ...init,
             headers: buildHeaders(extraHeaders),
         })
-        if (!res.ok) return { ok: false, data: null }
+        if (!res.ok) {
+            const errText = await res.text()
+            return { ok: false, data: null, error: errText || `HTTP ${res.status}` }
+        }
         if (res.status === 204) return { ok: true, data: null }
         return { ok: true, data: (await res.json()) as T }
-    } catch {
-        return handleLocalRest<T>(path, init)
+    } catch (err) {
+        return {
+            ok: false,
+            data: null,
+            error: err instanceof Error ? err.message : 'Network request failed',
+        }
     }
 }
 

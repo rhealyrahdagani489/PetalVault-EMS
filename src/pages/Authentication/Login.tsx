@@ -25,56 +25,79 @@ export default function Login() {
 
     try {
       const normalizedEmail = email.trim().toLowerCase()
-      const baseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '')
-      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+      const baseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)
+        ?.trim()
+        .replace(/\/+$/, '')
+      const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
 
       if (!baseUrl || !anonKey) {
         setErrorMsg('Missing Supabase environment variables.')
         return
       }
 
-      const res = await fetch(
-        `${baseUrl}/rest/v1/ems-users?email=ilike.${encodeURIComponent(normalizedEmail)}&select=*`,
+      const authRes = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: anonKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: normalizedEmail,
+          password,
+        }),
+      })
+
+      const authData = (await authRes.json()) as {
+        access_token?: string
+        refresh_token?: string
+        user?: {
+          id?: string
+          email?: string
+          user_metadata?: { is_admin?: boolean }
+        }
+        error_description?: string
+        msg?: string
+      }
+
+      if (!authRes.ok || !authData.access_token) {
+        setErrorMsg(
+          authData.error_description ||
+            authData.msg ||
+            'Invalid email or password.'
+        )
+        return
+      }
+
+      const userEmail = authData.user?.email ?? normalizedEmail
+      let isAdmin =
+        Boolean(authData.user?.user_metadata?.is_admin) ||
+        userEmail === 'admin@petalvault.app'
+
+      const profileRes = await fetch(
+        `${baseUrl}/rest/v1/ems-users?email=ilike.${encodeURIComponent(userEmail)}&select=is_admin`,
         {
           headers: {
             apikey: anonKey,
-            Authorization: `Bearer ${anonKey}`,
+            Authorization: `Bearer ${authData.access_token}`,
           },
         }
       )
-
-      if (!res.ok) {
-        setErrorMsg('Unable to verify account right now.')
-        return
-      }
-
-      const rows = (await res.json()) as Array<Record<string, unknown>>
-      const user = rows[0]
-
-      if (!user) {
-        setErrorMsg('No account found with that email address.')
-        return
-      }
-
-      const storedPass =
-        typeof user.password === 'string'
-          ? user.password
-          : typeof user.pass === 'string'
-            ? user.pass
-            : undefined
-
-      if (storedPass && password !== storedPass) {
-        setErrorMsg('Invalid email or password.')
-        return
+      if (profileRes.ok) {
+        const rows = (await profileRes.json()) as Array<{ is_admin?: boolean }>
+        if (rows[0] && typeof rows[0].is_admin === 'boolean') {
+          isAdmin = rows[0].is_admin
+        }
       }
 
       const restAny = supabaseRest as Record<string, unknown>
       if (typeof restAny.setAuthSession === 'function') {
         ;(restAny.setAuthSession as (session: unknown) => void)({
-          access_token: `local_token_${Date.now()}`,
+          access_token: authData.access_token,
+          refresh_token: authData.refresh_token,
           user: {
-            email: typeof user.email === 'string' ? user.email : normalizedEmail,
-            is_admin: Boolean(user.is_admin),
+            id: authData.user?.id,
+            email: userEmail,
+            is_admin: isAdmin,
           },
         })
       }

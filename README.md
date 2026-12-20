@@ -1,41 +1,42 @@
-# RoseVault EMS — Employee Management System
+# PetalVault EMS — Employee Management System
 
-A pink-themed Employee Management System built with **React**, **TypeScript**, **Vite**, **Chakra UI v3**, **React Router DOM**, and **Supabase**, featuring role-based access control (RBAC), field-level phone encryption, and form validation.
+A botanical-themed Employee Management System built with **React**, **TypeScript**, **Vite**, **Chakra UI v3**, **React Router DOM**, and **Supabase**, featuring role-based access control (RBAC), field-level phone encryption, full employee and system user CRUD, and inline form validation.
 
 ## Live Deployment & Test Credentials
 
-- **Live URL:** https://rosevault-ems.onrender.com
-- **GitHub Repository:** https://github.com/zyramaesialana8-web/RoseVault-EMS
+- **Live URL:** `https://petalvault-ems.onrender.com` *(update with your actual Render URL once deployed)*
+- **GitHub Repository:** `https://github.com/rhealyrahdagani489/PetalVault-EMS` *(update if your repo URL differs)*
 - **Admin Test Account:**
-  - **Email:** `admin@rosevault.com`
-  - **Password:** `Admin123!`
-- **Staff Test Account:**
-  - **Email:** `staff@rosevault.com`
-  - **Password:** `Staff123!`
+  - **Email:** `admin@petalvault.app`
+  - **Password:** `Petal1234`
+- **Secondary Admin Account:**
+  - **Email:** `admin2@petalvault.app`
+  - **Password:** `PetalAdmin2026!`
 - **Risk Assessment Plan:** See [`RISK_ASSESSMENT.md`](./RISK_ASSESSMENT.md)
 
 ## Key Features
 
-- **Role-Based Access Control (RBAC):** Differentiates administrative and staff access across protected routes and UI views, including case-insensitive email checks (`ilike`) and admin management privileges.
+- **Role-Based Access Control (RBAC):** Differentiates administrative and standard staff access across protected routes and UI views using case-insensitive email checks (`ilike`) against the `ems-users` table.
 - **Field-Level Encryption:** Encrypts sensitive employee `phone` values using `VITE_ENCRYPTION_KEY` prior to database writes and updates.
-- **Employee & User Management:** Supports viewing, creating, updating, and managing employee records and user roles backed by Supabase.
-- **Form Validation & UI Polish:** Provides inline input validation and a high-contrast pink-themed Chakra UI v3 interface built for responsive navigation.
+- **Employee & System User Management:** Supports viewing, creating, updating, and deleting records in `employees` and `ems-users` backed by Supabase REST and Auth, including search, Admin/Staff role filters, copy-email actions, and inline delete confirmation.
+- **Form Validation & Botanical UI:** Provides inline input validation and a responsive Chakra UI v3 interface styled with a **botanical sage (`#3D6B59`)**, **soft petal blush (`#F4DCE2`)**, and **warm ivory (`#F9F8F4`)** palette.
 
 ## Tech Stack
 
 - **Frontend:** React, TypeScript, Vite
 - **UI & Styling:** Chakra UI v3
 - **Routing:** React Router DOM
-- **Backend, Auth & Database:** Supabase
+- **Backend, Auth & Database:** Supabase (PostgreSQL, PostgREST, GoTrue Auth)
 
 ## Environment Variables
 
 Create a `.env` file in the project root with the following variables:
 
 ```env
-VITE_SUPABASE_URL=your_supabase_project_url
+VITE_SUPABASE_URL=[https://nktryglqmxwwabzwmowp.supabase.co](https://nktryglqmxwwabzwmowp.supabase.co)
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-VITE_ENCRYPTION_KEY=your_encryption_key
+VITE_ENCRYPTION_KEY=PetalVault-Secret-Key-2026!
+
 
 
 Render Deployment Settings

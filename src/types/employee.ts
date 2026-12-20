@@ -1,4 +1,4 @@
-export const EMPLOYEE_TABLE = 'ems-employees'
+export const EMPLOYEE_TABLE = 'employees'
 
 export interface Employee {
     id: string
