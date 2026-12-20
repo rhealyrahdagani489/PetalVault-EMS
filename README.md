@@ -4,8 +4,8 @@ A botanical-themed Employee Management System built with **React**, **TypeScript
 
 ## Live Deployment & Test Credentials
 
-- **Live URL:** `https://petalvault-ems.onrender.com` *(update with your actual Render URL once deployed)*
-- **GitHub Repository:** `https://github.com/rhealyrahdagani489/PetalVault-EMS` *(update if your repo URL differs)*
+- **Live URL:** `https://petalvault-ems.onrender.com`
+- **GitHub Repository:** `https://github.com/rhealyrahdagani489/PetalVault-EMS`
 - **Admin Test Account:**
   - **Email:** `admin@petalvault.app`
   - **Password:** `Petal1234`
@@ -36,18 +36,6 @@ Create a `.env` file in the project root with the following variables:
 VITE_SUPABASE_URL=[https://nktryglqmxwwabzwmowp.supabase.co](https://nktryglqmxwwabzwmowp.supabase.co)
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 VITE_ENCRYPTION_KEY=PetalVault-Secret-Key-2026!
+## Live Deployment
+- Live URL: https://petalvault-ems.onrender.com
 
-
-
-Render Deployment Settings
-Service Type: Static Site
-
-Branch: main
-
-Build Command: npm install && npm run build
-
-Publish Directory: dist
-
-Environment Variables: Configure VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, and VITE_ENCRYPTION_KEY in Render
-
-SPA Rewrite Rule: Set Source /*, Destination /index.html, and Action Rewrite so client-side routes work on page refresh
